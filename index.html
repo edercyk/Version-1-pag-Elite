@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Élite Jump · Portal Administrativo</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1f2430;
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #f59e0b;
+      --accent-2: #d97706;
+      --border: #2b3242;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .hidden { display: none !important; }
+    .login-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .login-card { width: 100%; max-width: 400px; }
+    h1, h2, h3 { margin: 0 0 10px; }
+    p { margin: 0 0 12px; color: var(--muted); }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 14px;
+    }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: #111;
+      font-weight: 700;
+      border: none;
+      margin-top: 14px;
+    }
+    button:hover { background: var(--accent-2); }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: auto;
+      margin-top: 0;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .topbar-controls select { width: auto; min-width: 165px; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .tab-btn {
+      width: auto;
+      margin-top: 0;
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .tab-btn.active { background: var(--accent); color: #111; border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat-val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .err { color: var(--err); }
+    .ok { color: var(--ok); }
+    .row-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+    .row-form button { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <!-- PANTALLA DE LOGIN -->
+  <section id="loginGate" class="login-wrap">
+    <div class="card login-card">
+      <h1>Élite Jump</h1>
+      <p>Portal administrativo · Acceso exclusivo con cuenta autorizada.</p>
+      <form id="loginForm">
+        <label for="email">Correo electrónico</label>
+        <input id="email" type="email" required autocomplete="username" placeholder="admin@elitejump.mx" />
+        <label for="password">Contraseña</label>
+        <input id="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+        <button type="submit">Iniciar sesión</button>
+        <div id="loginMsg" class="msg err"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- PANEL PRINCIPAL -->
+  <section id="appShell" class="hidden">
+    <header class="topbar">
+      <div>
+        <strong>Élite Jump</strong>
+        <span id="userBadge" style="color:var(--muted); font-size:13px; margin-left:8px;"></span>
+      </div>
+      <div class="topbar-controls">
+        <select id="branchFilter" aria-label="Filtrar por sede">
+          <option value="ALL">Todas las sedes</option>
+          <option value="Gravity">Gravity</option>
+          <option value="Élite Studio">Élite Studio</option>
+          <option value="Amaranto">Amaranto</option>
+        </select>
+        <button id="logoutBtn" class="secondary" type="button">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="resumen">Resumen</button>
+        <button class="tab-btn" data-tab="alumnos">Alumnos</button>
+        <button class="tab-btn" data-tab="ventas">Ventas y Paquetes</button>
+        <button class="tab-btn" data-tab="reservas">Reservas</button>
+        <button class="tab-btn" data-tab="vigencias">Vigencias</button>
+        <button class="tab-btn" data-tab="horarios">Horarios</button>
+      </nav>
+
+      <!-- RESUMEN -->
+      <div id="tab-resumen" class="tab-panel">
+        <div class="grid">
+          <div class="card"><div>Alumnos activos</div><div id="statStudents" class="stat-val">0</div></div>
+          <div class="card"><div>Cupo máximo / clase</div><div class="stat-val">10</div></div>
+          <div class="card"><div>Vigencias base</div><div class="stat-val">14 / 28 / 56d</div></div>
+          <div class="card"><div>Ingresos cargados</div><div id="statPayments" class="stat-val">$0</div></div>
+        </div>
+        <div class="card">
+          <h3>Reglas operativas activas</h3>
+          <p>Días naturales exactos (sin reposición de clases no tomadas). Reservas hasta 7 días antes; cancelación con mínimo 4 horas de anticipación.</p>
+        </div>
+      </div>
+
+      <!-- ALUMNOS -->
+      <div id="tab-alumnos" class="tab-panel hidden">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>Registrar alumno</h3>
+          <form id="studentForm" class="row-form">
+            <div><label>Nombre completo</label><input id="stName" required /></div>
+            <div><label>WhatsApp</label><input id="stPhone" /></div>
+            <div><label>Correo</label><input id="stEmail" type="email" /></div>
+            <div><label>Cumpleaños</label><input id="stBirth" type="date" /></div>
+            <div>
+              <label>Sede</label>
+              <select id="stBranch" required></select>
+            </div>
+            <button type="submit">Guardar</button>
+          </form>
+          <div id="studentMsg" class="msg"></div>
+        </div>
+        <div class="card">
+          <h3>Listado de alumnos</h3>
+          <table>
+            <thead><tr><th>Nombre</th><th>Sede</th><th>WhatsApp</th><th>Cumpleaños</th><th>Estado</th></tr></thead>
+            <tbody id="studentsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VENTAS Y PAQUETES -->
+      <div id="tab-ventas" class="tab-panel hidden">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>Catálogo de paquetes y promos (días naturales)</h3>
+          <table>
+            <thead><tr><th>Código</th><th>Paquete</th><th>Clases</th><th>Vigencia</th><th>Precio</th></tr></thead>
+            <tbody id="packagesBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Últimos pagos</h3>
+          <table>
+            <thead><tr><th>Fecha</th><th>Sede</th><th>Monto</th><th>Método</th><th>Notas</th></tr></thead>
+            <tbody id="paymentsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- RESERVAS -->
+      <div id="tab-reservas" class="tab-panel hidden">
+        <div class="card">
+          <h3>Reservas</h3>
+          <p>Cupo máximo por clase: <strong>10 alumnos</strong>.</p>
+          <table>
+            <thead><tr><th>Alumno</th><th>Estado</th><th>Creada</th></tr></thead>
+            <tbody id="bookingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VIGENCIAS -->
+      <div id="tab-vigencias" class="tab-panel hidden">
+        <div class="card">
+          <h3>Vigencias de paquetes</h3>
+          <table>
+            <thead><tr><th>Alumno</th><th>Restantes</th><th>Compra</th><th>Vence</th></tr></thead>
+            <tbody id="validityBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- HORARIOS -->
+      <div id="tab-horarios" class="tab-panel hidden">
+        <div class="card">
+          <h3>Horarios por sede</h3>
+          <table>
+            <thead><tr><th>Sede</th><th>Día</th><th>Hora</th><th>Clase</th><th>Cupo</th></tr></thead>
+            <tbody id="schedulesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    // Credenciales públicas del proyecto en Supabase
+    const SUPABASE_URL = 'https://dvsqbidnzzutmkrqlnyy.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2c3FiaWRuenp1dG1rcmxxbnl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NzkyODQsImV4cCI6MjExMzE1NTI4NH0.-DtK2Aa1Ma4Ai0XjHHoNOBR7IiQHrXDFlJqt09uRGZc';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const state = {
+      branches: [],
+      students: [],
+      packages: [],
+      payments: [],
+      studentPackages: [],
+      schedules: [],
+      bookings: [],
+      selectedBranch: 'ALL'
+    };
+
+    const loginGate = document.getElementById('loginGate');
+    const appShell = document.getElementById('appShell');
+    const loginForm = document.getElementById('loginForm');
+    const loginMsg = document.getElementById('loginMsg');
+    const userBadge = document.getElementById('userBadge');
+    const branchFilter = document.getElementById('branchFilter');
+
+    function setMsg(el, text, isErr = false) {
+      el.textContent = text || '';
+      el.className = 'msg ' + (isErr ? 'err' : 'ok');
+    }
+
+    async function checkAdminProfile(user) {
+      const { data, error } = await sb
+        .from('profiles')
+        .select('role, active')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (error || !data || !data.active || data.role !== 'admin') {
+        await sb.auth.signOut();
+        throw new Error('Tu cuenta no tiene perfil de administrador activo en profiles.');
+      }
+    }
+
+    async function loadAllData() {
+      const [br, st, pk, py, sp, sc, bk] = await Promise.all([
+        sb.from('branches').select('*').order('name'),
+        sb.from('students').select('*').order('created_at', { ascending: false }),
+        sb.from('packages').select('*').order('price_mxn', { ascending: false }),
+        sb.from('payments').select('*').order('paid_at', { ascending: false }).limit(50),
+        sb.from('student_packages').select('*').order('expires_at', { ascending: true }),
+        sb.from('class_schedules').select('*').order('weekday'),
+        sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(50)
+      ]);
+
+      state.branches = br.data || [];
+      state.students = st.data || [];
+      state.packages = pk.data || [];
+      state.payments = py.data || [];
+      state.studentPackages = sp.data || [];
+      state.schedules = sc.data || [];
+      state.bookings = bk.data || [];
+
+      populateBranchSelects();
+      renderAll();
+    }
+
+    function branchNameById(id) {
+      return state.branches.find(b => b.id === id)?.name || '—';
+    }
+
+    function studentNameById(id) {
+      return state.students.find(s => s.id === id)?.full_name || '—';
+    }
+
+    function populateBranchSelects() {
+      const stBranch = document.getElementById('stBranch');
+      stBranch.innerHTML = state.branches
+        .map(b => `<option value="${b.id}">${b.name}</option>`)
+        .join('');
+    }
+
+    function matchesBranch(branchId) {
+      if (state.selectedBranch === 'ALL') return true;
+      return branchNameById(branchId) === state.selectedBranch;
+    }
+
+    function renderAll() {
+      const students = state.students.filter(s => matchesBranch(s.branch_id));
+      const payments = state.payments.filter(p => matchesBranch(p.branch_id));
+      const schedules = state.schedules.filter(sc => matchesBranch(sc.branch_id));
+
+      document.getElementById('statStudents').textContent = students.filter(s => s.active).length;
+      const totalPay = payments.reduce((acc, p) => acc + Number(p.amount_mxn || 0), 0);
+      document.getElementById('statPayments').textContent = '$' + totalPay.toLocaleString('es-MX');
+
+      document.getElementById('studentsBody').innerHTML = students.map(s => `
+        <tr>
+          <td>${s.full_name}</td>
+          <td>${branchNameById(s.branch_id)}</td>
+          <td>${s.whatsapp || '—'}</td>
+          <td>${s.birth_date || '—'}</td>
+          <td>${s.active ? 'Activo' : 'Baja'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">Sin registros</td></tr>';
+
+      document.getElementById('packagesBody').innerHTML = state.packages.map(p => `
+        <tr>
+          <td>${p.code}</td>
+          <td>${p.name}</td>
+          <td>${p.class_count}</td>
+          <td>${p.validity_days} días</td>
+          <td>$${Number(p.price_mxn).toFixed(2)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">Sin paquetes</td></tr>';
+
+      document.getElementById('paymentsBody').innerHTML = payments.map(p => `
+        <tr>
+          <td>${new Date(p.paid_at).toLocaleDateString('es-MX')}</td>
+          <td>${branchNameById(p.branch_id)}</td>
+          <td>$${Number(p.amount_mxn).toFixed(2)}</td>
+          <td>${p.method}</td>
+          <td>${p.notes || '—'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">Sin pagos</td></tr>';
+
+      const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      document.getElementById('schedulesBody').innerHTML = schedules.map(sc => `
+        <tr>
+          <td>${branchNameById(sc.branch_id)}</td>
+          <td>${days[sc.weekday] ?? sc.weekday}</td>
+          <td>${sc.start_time}</td>
+          <td>${sc.class_name}</td>
+          <td>${sc.capacity}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">Sin horarios</td></tr>';
+
+      document.getElementById('validityBody').innerHTML = state.studentPackages.map(sp => `
+        <tr>
+          <td>${studentNameById(sp.student_id)}</td>
+          <td>${sp.classes_remaining} / ${sp.classes_purchased}</td>
+          <td>${sp.purchased_at}</td>
+          <td>${sp.expires_at}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4">Sin vigencias</td></tr>';
+
+      document.getElementById('bookingsBody').innerHTML = state.bookings.map(b => `
+        <tr>
+          <td>${studentNameById(b.student_id)}</td>
+          <td>${b.status}</td>
+          <td>${new Date(b.created_at).toLocaleDateString('es-MX')}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="3">Sin reservas</td></tr>';
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginMsg.textContent = '';
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        loginMsg.textContent = error.message;
+        return;
+      }
+      try {
+        await checkAdminProfile(data.user);
+        userBadge.textContent = data.user.email;
+        loginGate.classList.add('hidden');
+        appShell.classList.remove('hidden');
+        await loadAllData();
+      } catch (err) {
+        loginMsg.textContent = err.message;
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      appShell.classList.add('hidden');
+      loginGate.classList.remove('hidden');
+    });
+
+    branchFilter.addEventListener('change', (e) => {
+      state.selectedBranch = e.target.value;
+      renderAll();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('studentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById('studentMsg');
+      const { data: authData } = await sb.auth.getUser();
+      const payload = {
+        full_name: document.getElementById('stName').value.trim(),
+        whatsapp: document.getElementById('stPhone').value.trim() || null,
+        email: document.getElementById('stEmail').value.trim() || null,
+        birth_date: document.getElementById('stBirth').value || null,
+        branch_id: document.getElementById('stBranch').value,
+        active: true,
+        created_by: authData?.user?.id || null
+      };
+
+      const { error } = await sb.from('students').insert(payload);
+      if (error) {
+        setMsg(msgEl, error.message, true);
+        return;
+      }
+      e.target.reset();
+      setMsg(msgEl, 'Alumno guardado.');
+      await loadAllData();
+    });
+
+    (async () => {
+      const { data } = await sb.auth.getSession();
+      if (data?.session?.user) {
+        try {
+          await checkAdminProfile(data.session.user);
+          userBadge.textContent = data.session.user.email;
+          loginGate.classList.add('hidden');
+          appShell.classList.remove('hidden');
+          await loadAllData();
+        } catch {
+          appShell.classList.add('hidden');
+          loginGate.classList.remove('hidden');
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
